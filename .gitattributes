@@ -1,0 +1,8 @@
+# Keep line endings consistent (this checkout lives on an NTFS drive)
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.eot binary
+*.ttf binary
+*.woff binary
+*.woff2 binary

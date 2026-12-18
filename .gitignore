@@ -1,0 +1,18 @@
+# Editors
+.vscode/
+.idea/
+*.iml
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Flutter / Dart (app/)
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+build/
+*.lock.bak
+app/android/local.properties
+app/ios/Flutter/Generated.xcconfig
+app/ios/Pods/

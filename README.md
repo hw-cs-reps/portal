@@ -1,14 +1,19 @@
-# Unofficial MyHWU Portal Page
+# MyHWU (Unofficial)
 
-This is an unofficial Heriot-Watt University portal website, which allows you
-to get things done! We provide quick and direct links to university resources
-and online services.
+A community-built portal for Heriot-Watt University students. It started as a
+simple links website kept by student reps (`hw-cs-reps/portal`), went
+unmaintained, and is being revived as a mobile app for Android and iOS, built
+with Flutter. The old website is in this repo's git history.
 
-## Contribution
+This project is not affiliated with Heriot-Watt University or the Student Union.
 
-We accept contribution! Please make a [pull request](https://github.com/hw-cs-reps/portal/pulls) with your changes. The
-website is written in plain and simple HTML, and is released under BSD 2-Clause
-license.
-<br><br>
+## Repository layout
 
-### https://myhwu.com/
+```
+design/   Mockups, wireframes, the crest, and the design decisions.
+app/      The Flutter app (not created yet).
+```
+
+## Contributing
+
+Pull requests are welcome. Released under the BSD 2-Clause licence (see `LICENSE`).
