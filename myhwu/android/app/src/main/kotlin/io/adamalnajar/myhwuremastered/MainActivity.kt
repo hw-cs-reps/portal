@@ -1,4 +1,4 @@
-package com.example.myhwu
+package io.adamalnajar.myhwuremastered
 
 import io.flutter.embedding.android.FlutterActivity
 
