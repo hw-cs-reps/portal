@@ -181,7 +181,11 @@ class _AssignmentsScreenState extends State<AssignmentsScreen> {
       title: a.name,
       subtitle: '${state.courseById(a.courseId)?.name ?? ''} · ${formatDue(a.dueAt)}',
       icon: a.submitted ? Icons.check_circle_outline : Icons.assignment_outlined,
-      trailing: a.submitted ? const StatusChip('Submitted', strong: true) : null,
+      trailing: a.submitted
+          ? const StatusChip('Submitted', strong: true)
+          : a.isOverdue()
+          ? const StatusChip('Overdue', warning: true)
+          : null,
       onTap: () => openUrl(context, a.url),
     );
 

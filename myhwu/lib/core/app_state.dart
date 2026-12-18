@@ -125,8 +125,12 @@ class AppState extends ChangeNotifier {
       final list = await canvasApi.courses();
       final work = <CanvasAssignment>[];
       for (final c in list) {
-        work.addAll(await canvasApi.assignments(c.id));
+        // Everything not yet due, plus overdue work that hasn't been handed in.
+        work.addAll(await canvasApi.assignments(c.id, bucket: 'future'));
+        work.addAll(await canvasApi.assignments(c.id, bucket: 'overdue'));
       }
+      final seen = <String>{};
+      work.retainWhere((a) => seen.add('${a.courseId}/${a.id}'));
       work.sort((a, b) => (a.dueAt ?? DateTime(9999)).compareTo(b.dueAt ?? DateTime(9999)));
       courses = list;
       upcoming = work;

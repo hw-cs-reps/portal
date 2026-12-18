@@ -8,9 +8,11 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     final state = AppState(await SharedPreferences.getInstance());
     state.campuses = [
-      Campus(id: 'edinburgh', name: 'Edinburgh', semesters: [
-        Semester(name: 'Semester 1', start: DateTime(2026, 9, 14), weeks: 12),
-      ]),
+      Campus(
+        id: 'edinburgh',
+        name: 'Edinburgh',
+        semesters: [Semester(name: 'Semester 1', start: DateTime(2026, 9, 14), weeks: 12)],
+      ),
     ];
     expect(state.teachingWeek(DateTime(2026, 9, 14)), 'Week 1 · Semester 1');
     expect(state.teachingWeek(DateTime(2026, 9, 28)), 'Week 3 · Semester 1');

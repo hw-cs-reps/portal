@@ -86,6 +86,7 @@ class HomeScreen extends StatelessWidget {
                 title: a.name,
                 subtitle: '${state.courseById(a.courseId)?.name ?? 'Canvas'} · ${formatDue(a.dueAt)}',
                 icon: Icons.assignment_outlined,
+                trailing: a.isOverdue() ? const StatusChip('Overdue', warning: true) : null,
                 onTap: () => openUrl(context, a.url),
               ),
           ],

@@ -5,7 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:myhwu/data/models.dart';
 import 'package:myhwu/widgets/common.dart';
 
-Map<String, dynamic> _json(String f) => jsonDecode(File('assets/content/$f').readAsStringSync()) as Map<String, dynamic>;
+Map<String, dynamic> _json(String f) =>
+    jsonDecode(File('assets/content/$f').readAsStringSync()) as Map<String, dynamic>;
 
 void main() {
   test('every content file parses', () {
@@ -16,7 +17,9 @@ void main() {
     }
     expect([for (final c in _json('contacts.json')['contacts'] as List) Contact.fromJson(c)], isNotEmpty);
     expect([for (final c in _json('campuses.json')['campuses'] as List) Campus.fromJson(c)].length, 6);
-    expect([for (final a in _json('announcements.json')['announcements'] as List) Announcement.fromJson(a)], isNotEmpty);
+    expect([
+      for (final a in _json('announcements.json')['announcements'] as List) Announcement.fromJson(a),
+    ], isNotEmpty);
     expect([for (final g in _json('guides.json')['guides'] as List) Guide.fromJson(g)].first.steps, isNotEmpty);
     MacsInfo.fromJson(_json('macs.json'));
   });
