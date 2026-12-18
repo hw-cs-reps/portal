@@ -1,0 +1,191 @@
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../core/app_state.dart';
+import '../core/open_link.dart';
+import '../data/models.dart';
+import '../services/portal_service.dart';
+import '../widgets/common.dart';
+
+class HomeScreen extends StatelessWidget {
+  const HomeScreen({super.key});
+
+  String _greeting(DateTime now) {
+    if (now.hour < 12) return 'Good morning';
+    if (now.hour < 18) return 'Good afternoon';
+    return 'Good evening';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final text = Theme.of(context).textTheme;
+    final now = DateTime.now();
+    final week = state.teachingWeek(now);
+    final due = state.upcoming.where((a) => !a.submitted).take(3).toList();
+    final expired = [
+      for (final s in PortalService.values)
+        if (state.status(s) == ConnectionStatus.expired) s,
+    ];
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('MyHWU'),
+        actions: [
+          IconButton(
+            tooltip: 'Announcements',
+            icon: const Icon(Icons.notifications_outlined),
+            onPressed: () => context.go('/more/announcements'),
+          ),
+        ],
+      ),
+      body: PageList(
+        onRefresh: state.refreshCanvas,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      state.name.isEmpty ? _greeting(now) : '${_greeting(now)}, ${state.name}',
+                      style: text.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(state.campusName, style: text.bodyMedium),
+                  ],
+                ),
+              ),
+              if (week != null) StatusChip(week, strong: true),
+            ],
+          ),
+          for (final s in expired)
+            Card(
+              color: Theme.of(context).colorScheme.tertiaryContainer,
+              child: ListTile(
+                leading: const Icon(Icons.lock_clock_outlined),
+                title: Text('${s.title} sign-in expired'),
+                trailing: TextButton(onPressed: () => context.push('/signin/${s.name}'), child: const Text('Sign in')),
+              ),
+            ),
+          if (state.status(PortalService.canvas) == ConnectionStatus.signedOut)
+            HeroCard(
+              eyebrow: 'GET MORE FROM MYHWU',
+              title: 'Sign in to Canvas',
+              subtitle: 'See deadlines, marks and course announcements here.',
+              onTap: () => context.push('/signin/canvas'),
+            ),
+          if (state.status(PortalService.canvas) != ConnectionStatus.signedOut) ...[
+            SectionHeader('Due soon', action: 'View all', onAction: () => context.go('/canvas/assignments')),
+            if (state.canvasLoading && due.isEmpty) const LinearProgressIndicator(),
+            if (!state.canvasLoading && due.isEmpty) const Note('Nothing due. Enjoy it.'),
+            for (final a in due)
+              RowTile(
+                title: a.name,
+                subtitle: '${state.courseById(a.courseId)?.name ?? 'Canvas'} · ${formatDue(a.dueAt)}',
+                icon: Icons.assignment_outlined,
+                onTap: () => openUrl(context, a.url),
+              ),
+          ],
+          const SectionHeader('Shortcuts'),
+          _Shortcuts(),
+          const _LatestAnnouncement(),
+        ],
+      ),
+    );
+  }
+}
+
+class _Shortcuts extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final items = <(String, IconData, VoidCallback)>[
+      ('Timetable', Icons.calendar_month_outlined, () => context.go('/schedule')),
+      ('Canvas', Icons.school_outlined, () => context.go('/canvas')),
+      (
+        'Outlook',
+        Icons.mail_outline,
+        () => openAppOrWeb(context, app: 'ms-outlook://', web: 'https://outlook.office.com/mail/'),
+      ),
+      ('Quick links', Icons.link, () => context.go('/more/links')),
+    ];
+    return Column(
+      children: [
+        GridView.count(
+          crossAxisCount: 4,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          mainAxisSpacing: 8,
+          crossAxisSpacing: 8,
+          children: [
+            for (final (label, icon, onTap) in items)
+              Card(
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: onTap,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(icon, color: Theme.of(context).colorScheme.primary),
+                      const SizedBox(height: 6),
+                      Text(
+                        label,
+                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                        textAlign: TextAlign.center,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
+        if (state.pinnedLinks.isNotEmpty)
+          ContentBuilder<List<LinkGroup>>(
+            load: state.content.linkGroups,
+            builder: (context, groups) {
+              final all = [for (final g in groups) ...g.links];
+              final pinned = [for (final url in state.pinnedLinks) ...all.where((l) => l.url == url).take(1)];
+              return Column(
+                children: [
+                  for (final l in pinned)
+                    Padding(padding: const EdgeInsets.only(top: 8), child: LinkTile(l, pinned: true)),
+                ],
+              );
+            },
+          ),
+      ],
+    );
+  }
+}
+
+class _LatestAnnouncement extends StatelessWidget {
+  const _LatestAnnouncement();
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    return ContentBuilder<List<Announcement>>(
+      load: state.content.announcements,
+      builder: (context, repo) {
+        final all = [...repo, ...state.canvasAnnouncements]..sort((a, b) => b.date.compareTo(a.date));
+        if (all.isEmpty) return const SizedBox.shrink();
+        final a = all.first;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SectionHeader('Announcements', action: 'View all', onAction: () => context.go('/more/announcements')),
+            RowTile(
+              title: a.title,
+              subtitle: '${a.source} · ${timeAgo(a.date)}',
+              icon: Icons.campaign_outlined,
+              onTap: () => context.go('/more/announcements'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}

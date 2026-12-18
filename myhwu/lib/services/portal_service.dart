@@ -1,0 +1,64 @@
+import 'package:flutter_inappwebview/flutter_inappwebview.dart';
+
+/// A university website the student signs in to inside the app.
+///
+/// MyHWU never sees the password: the student signs in on the real Microsoft
+/// and Heriot-Watt pages in an in-app browser, and the browser keeps its own
+/// cookies on the phone. Each service then reads data the way its website does.
+enum PortalService {
+  canvas(
+    title: 'Canvas',
+    description: 'Courses, assignments, marks, announcements',
+    loginUrl: 'https://canvas.hw.ac.uk/login',
+    host: 'canvas.hw.ac.uk',
+  ),
+  timetable(
+    title: 'Timetable',
+    description: 'Your classes from Timetable Explorer',
+    loginUrl: 'https://timetableexplorer.hw.ac.uk/',
+    host: 'timetableexplorer.hw.ac.uk',
+  ),
+  selfService(
+    title: 'Student Self Service',
+    description: 'Official results and personal details',
+    loginUrl: 'https://myhwu.hw.ac.uk/ssomanager/c/SSB',
+    host: 'myhwu.hw.ac.uk',
+  );
+
+  const PortalService({required this.title, required this.description, required this.loginUrl, required this.host});
+
+  final String title;
+  final String description;
+  final String loginUrl;
+  final String host;
+
+  static const microsoftLoginHost = 'login.microsoftonline.com';
+
+  /// Whether [url], reached in the sign-in browser, means the student is in.
+  ///
+  /// [passedLogin] is true once the browser has been through the Microsoft
+  /// sign-in page during this attempt.
+  bool isSignedInUrl(Uri url, {required bool passedLogin}) {
+    if (url.host != host) return false;
+    switch (this) {
+      case PortalService.canvas:
+        // Canvas shows /login/... until the session exists.
+        return !url.path.startsWith('/login');
+      case PortalService.timetable:
+      case PortalService.selfService:
+        // These land on their own host before and after login, so only count
+        // it once the Microsoft page has been passed.
+        return passedLogin;
+    }
+  }
+
+  /// Cookies the in-app browser holds for this service.
+  Future<List<Cookie>> cookies() => CookieManager.instance().getCookies(url: WebUri('https://$host/'));
+
+  Future<String> cookieHeader() async => (await cookies()).map((c) => '${c.name}=${c.value}').join('; ');
+
+  /// Forget this service's login on this phone.
+  Future<void> signOut() => CookieManager.instance().deleteCookies(url: WebUri('https://$host/'));
+}
+
+enum ConnectionStatus { signedOut, connected, expired }

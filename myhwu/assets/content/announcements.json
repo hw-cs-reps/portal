@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "announcements": [
+    {
+      "id": "welcome-2026",
+      "title": "Welcome to MyHWU",
+      "body": "The community portal is back, now as an app. Found a broken link? Open a pull request on GitHub.",
+      "date": "2026-12-18",
+      "campus": null
+    }
+  ]
+}

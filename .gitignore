@@ -13,6 +13,6 @@ Thumbs.db
 .flutter-plugins-dependencies
 build/
 *.lock.bak
-app/android/local.properties
-app/ios/Flutter/Generated.xcconfig
-app/ios/Pods/
+myhwu/android/local.properties
+myhwu/ios/Flutter/Generated.xcconfig
+myhwu/ios/Pods/

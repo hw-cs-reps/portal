@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "guides": [
+    {
+      "id": "outlook-linux",
+      "title": "Outlook email on GNU/Linux",
+      "summary": "University MFA blocks app passwords, so use GNOME Evolution with Exchange Web Services.",
+      "author": "Kieran Gordon",
+      "testedOn": "Fedora Linux 36",
+      "variants": [
+        {"label": "Ubuntu / Debian", "code": "sudo apt update\nsudo apt install evolution evolution-ews"},
+        {"label": "Fedora / RHEL", "code": "sudo dnf update\nsudo dnf install evolution evolution-ews"},
+        {"label": "Arch", "code": "sudo pacman -Syu\nsudo pacman -S evolution evolution-ews"},
+        {"label": "Gentoo", "code": "sudo emerge evolution\nsudo emerge evolution-ews"},
+        {"label": "Flatpak", "code": "flatpak install flathub org.gnome.Evolution"}
+      ],
+      "steps": [
+        {"title": "Add the account", "body": "Open Evolution, then File > New > Mail Account. Enter your Heriot-Watt email address, untick \"Look up mail server details\" and press Next."},
+        {"title": "Server settings", "body": "Server type: Exchange Web Services. Username: your Heriot-Watt email. Host URL: https://outlook.office365.com. Authentication: OAuth2 (Office365). Press Fetch URL and sign in."},
+        {"title": "Finish", "body": "Press Next, change any settings you want, press Next again, then Finish."}
+      ]
+    }
+  ]
+}
