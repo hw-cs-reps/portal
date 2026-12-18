@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/app_state.dart';
 import '../core/open_link.dart';
 import '../data/models.dart';
+import '../data/timetable.dart';
 import '../services/portal_service.dart';
 import '../widgets/common.dart';
 
@@ -61,6 +62,7 @@ class HomeScreen extends StatelessWidget {
               if (week != null) StatusChip(week, strong: true),
             ],
           ),
+          if (state.nextClass(now) case final next?) _NextClassCard(next, now: now),
           for (final s in expired)
             Card(
               color: Theme.of(context).colorScheme.tertiaryContainer,
@@ -95,6 +97,34 @@ class HomeScreen extends StatelessWidget {
           const _LatestAnnouncement(),
         ],
       ),
+    );
+  }
+}
+
+class _NextClassCard extends StatelessWidget {
+  const _NextClassCard(this.session, {required this.now});
+
+  final ClassSession session;
+  final DateTime now;
+
+  String get _when {
+    final s = session;
+    if (!s.start.isAfter(now)) return 'NOW · UNTIL ${hm(s.end)}';
+    final mins = s.start.difference(now).inMinutes;
+    if (mins < 60) return 'NEXT CLASS · IN ${mins < 1 ? 1 : mins} MIN';
+    final sameDay = s.start.year == now.year && s.start.month == now.month && s.start.day == now.day;
+    if (sameDay) return 'NEXT CLASS · TODAY ${hm(s.start)}';
+    return 'NEXT CLASS · ${formatDue(s.start, now: now).toUpperCase()}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = session;
+    return HeroCard(
+      eyebrow: _when,
+      title: s.title,
+      subtitle: [s.timeRange, if (s.where.isNotEmpty) s.where].join(' · '),
+      onTap: () => context.go('/schedule'),
     );
   }
 }

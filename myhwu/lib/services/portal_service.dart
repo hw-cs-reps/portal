@@ -15,7 +15,8 @@ enum PortalService {
   timetable(
     title: 'Timetable',
     description: 'Your classes from Timetable Explorer',
-    loginUrl: 'https://timetableexplorer.hw.ac.uk/',
+    // The timetable page itself: it signs in if needed, then loads classes.
+    loginUrl: 'https://timetableexplorer.hw.ac.uk/timetable-dashboard',
     host: 'timetableexplorer.hw.ac.uk',
   ),
   selfService(
@@ -45,6 +46,9 @@ enum PortalService {
         // Canvas shows /login/... until the session exists.
         return !url.path.startsWith('/login');
       case PortalService.timetable:
+        // Signed in only once the class list has actually arrived
+        // (see TimetableCapture), not when an address is reached.
+        return false;
       case PortalService.selfService:
         // These land on their own host before and after login, so only count
         // it once the Microsoft page has been passed.

@@ -22,8 +22,29 @@ class MyHwuApp extends StatefulWidget {
   State<MyHwuApp> createState() => _MyHwuAppState();
 }
 
-class _MyHwuAppState extends State<MyHwuApp> {
+class _MyHwuAppState extends State<MyHwuApp> with WidgetsBindingObserver {
   late final GoRouter _router = buildRouter(widget.state);
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// Each time the app comes back: top up reminders (iOS keeps only 64, so the
+  /// list rolls forward) and pick up timetable changes (at most twice a day).
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState s) {
+    if (s != AppLifecycleState.resumed) return;
+    widget.state.rescheduleReminders();
+    widget.state.syncTimetable();
+  }
 
   @override
   Widget build(BuildContext context) {

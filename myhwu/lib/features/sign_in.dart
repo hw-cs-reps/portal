@@ -1,15 +1,20 @@
+import 'dart:collection';
+
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/app_state.dart';
+import '../data/timetable.dart';
 import '../services/portal_service.dart';
+import '../services/timetable_sync.dart';
 
 /// The official sign-in page, shown as-is in an in-app browser.
 ///
-/// The app does not inject scripts or read the page. It only watches the
-/// address: once the browser reaches the service, the student is signed in,
-/// and the browser's cookies stay on the phone for later reads.
+/// The app never reads or fills in the sign-in page. For Canvas and Self
+/// Service it only watches the address. For the timetable it also keeps the
+/// class list Timetable Explorer's own page receives (see TimetableSync);
+/// that script runs only on timetableexplorer.hw.ac.uk.
 class SignInScreen extends StatefulWidget {
   const SignInScreen({super.key, required this.service, this.browseOnly = false});
 
@@ -27,6 +32,41 @@ class _SignInScreenState extends State<SignInScreen> {
   bool _passedLogin = false;
   bool _done = false;
   double _progress = 0;
+  TimetableCapture? _capture;
+
+  bool get _isTimetable => widget.service == PortalService.timetable;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_isTimetable) {
+      _capture = TimetableCapture();
+      _capture!.result.then(_onTimetable, onError: _onTimetableError);
+    }
+  }
+
+  Future<void> _onTimetable(List<ClassSession> list) async {
+    if (!mounted) return;
+    final state = AppScope.read(context);
+    await state.setTimetable(list, synced: DateTime.now());
+    state.setStatus(PortalService.timetable, ConnectionStatus.connected);
+    if (!mounted || widget.browseOnly) return;
+    _done = true;
+    final classes = list.where((s) => !s.nonTeaching).length;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          classes == 0 ? 'Signed in, but your timetable has no classes yet' : 'Timetable synced: $classes classes',
+        ),
+      ),
+    );
+    context.pop();
+  }
+
+  void _onTimetableError(Object e) {
+    if (!mounted || e is SyncNeedsSignIn) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+  }
 
   void _onUrl(WebUri? url) {
     if (url == null || _done) return;
@@ -42,14 +82,12 @@ class _SignInScreenState extends State<SignInScreen> {
   }
 
   void _markSignedIn() {
-    {
-      _done = true;
-      final state = AppScope.read(context);
-      state.setStatus(widget.service, ConnectionStatus.connected);
-      if (widget.service == PortalService.canvas) state.refreshCanvas();
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Signed in to ${widget.service.title}')));
-      context.pop();
-    }
+    _done = true;
+    final state = AppScope.read(context);
+    state.setStatus(widget.service, ConnectionStatus.connected);
+    if (widget.service == PortalService.canvas) state.refreshCanvas();
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Signed in to ${widget.service.title}')));
+    context.pop();
   }
 
   @override
@@ -78,7 +116,7 @@ class _SignInScreenState extends State<SignInScreen> {
         ),
         actions: [
           // For sites that don't redirect when you're already signed in.
-          if (!widget.browseOnly && _host == widget.service.host)
+          if (!widget.browseOnly && !_isTimetable && _host == widget.service.host)
             TextButton(onPressed: _markSignedIn, child: const Text('I\'m signed in')),
         ],
         bottom: _progress < 1
@@ -93,6 +131,8 @@ class _SignInScreenState extends State<SignInScreen> {
           Expanded(
             child: InAppWebView(
               initialUrlRequest: URLRequest(url: WebUri(widget.service.loginUrl)),
+              initialUserScripts: _isTimetable ? UnmodifiableListView([TimetableSync.captureScript]) : null,
+              onWebViewCreated: (c) => _capture?.attach(c),
               initialSettings: InAppWebViewSettings(
                 javaScriptEnabled: true,
                 thirdPartyCookiesEnabled: true,

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/app_state.dart';
 import '../core/open_link.dart';
 import '../services/portal_service.dart';
+import '../services/reminders.dart';
 import '../widgets/common.dart';
 import 'onboarding.dart';
 
@@ -66,6 +67,38 @@ class ProfileScreen extends StatelessWidget {
             child: Column(
               children: [
                 SwitchListTile(
+                  title: const Text('Class reminders'),
+                  subtitle: Text(
+                    state.classReminders
+                        ? '${state.reminderMinutes} min before each class'
+                              '${state.reminders != null ? ' · ${state.remindersScheduled} set' : ''}'
+                        : 'Off',
+                  ),
+                  value: state.classReminders,
+                  onChanged: (v) async {
+                    if (v && state.reminders != null) await state.reminders!.requestPermission();
+                    await state.setReminders(enabled: v);
+                  },
+                ),
+                if (state.classReminders) ...[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final m in reminderChoices)
+                          ChoiceChip(
+                            label: Text(m == 60 ? '1 hour' : '$m min'),
+                            selected: state.reminderMinutes == m,
+                            onSelected: (_) => state.setReminders(minutes: m),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const _ExactAlarmRow(),
+                ],
+                SwitchListTile(
                   title: const Text('Deadline reminders'),
                   subtitle: const Text('Coming soon'),
                   value: state.deadlineReminders,
@@ -124,6 +157,62 @@ class ProfileScreen extends StatelessWidget {
             child: const Text('Sign out & erase data on this phone'),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Android 12+ may delay reminders by a few minutes unless exact alarms are
+/// allowed. Shows a fix when they aren't.
+class _ExactAlarmRow extends StatefulWidget {
+  const _ExactAlarmRow();
+
+  @override
+  State<_ExactAlarmRow> createState() => _ExactAlarmRowState();
+}
+
+class _ExactAlarmRowState extends State<_ExactAlarmRow> with WidgetsBindingObserver {
+  bool? _exact;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _check();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  // Coming back from the system settings page.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState s) {
+    if (s == AppLifecycleState.resumed) _check();
+  }
+
+  Future<void> _check() async {
+    final state = AppScope.read(context);
+    final r = state.reminders;
+    if (r == null) return;
+    final exact = await r.canBeExact();
+    if (!mounted) return;
+    if (exact != _exact && _exact == false) await state.rescheduleReminders();
+    if (mounted) setState(() => _exact = exact);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_exact != false) return const SizedBox.shrink();
+    return ListTile(
+      leading: const Icon(Icons.alarm),
+      title: const Text('Reminders may be a few minutes late'),
+      subtitle: const Text('Allow alarms & reminders so they arrive on time.'),
+      trailing: TextButton(
+        onPressed: () => AppScope.read(context).reminders?.requestExact(),
+        child: const Text('Allow'),
       ),
     );
   }
