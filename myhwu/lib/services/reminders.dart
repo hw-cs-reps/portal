@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io' show Platform;
 
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -5,16 +6,82 @@ import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
+import '../core/platform.dart';
 import '../data/timetable.dart';
+import 'canvas_api.dart';
 
-/// One notification to show before a class.
+enum ReminderKind { classStart, deadline }
+
+/// One notification to show at a set time.
 class PlannedReminder {
-  const PlannedReminder({required this.id, required this.at, required this.title, required this.body});
+  const PlannedReminder({
+    required this.id,
+    required this.at,
+    required this.title,
+    required this.body,
+    this.kind = ReminderKind.classStart,
+  });
 
   final int id;
   final DateTime at;
   final String title;
   final String body;
+  final ReminderKind kind;
+}
+
+/// How early deadline reminders can come, in minutes: 1 week, 1 day,
+/// 3 hours, 1 hour.
+const deadlineChoices = [10080, 1440, 180, 60];
+const defaultDeadlineLeads = [1440, 60];
+
+String deadlineLeadLabel(int minutes) => switch (minutes) {
+  10080 => '1 week',
+  1440 => '1 day',
+  _ => _lead(minutes),
+};
+
+/// Reminders before Canvas due dates. Skips work already handed in, work
+/// with no due date, and reminders whose time has passed.
+List<PlannedReminder> planDeadlineReminders(
+  List<CanvasAssignment> work, {
+  required List<int> leadMinutes,
+  required DateTime now,
+  Map<String, String> courseNames = const {},
+}) {
+  final out = <PlannedReminder>[];
+  for (final a in work) {
+    final due = a.dueAt;
+    if (a.submitted || due == null || !due.isAfter(now)) continue;
+    for (final m in leadMinutes) {
+      final at = due.subtract(Duration(minutes: m));
+      if (!at.isAfter(now)) continue;
+      out.add(
+        PlannedReminder(
+          id: reminderId('deadline|${a.courseId}|${a.id}|$m'),
+          at: at,
+          kind: ReminderKind.deadline,
+          title: 'Due in ${deadlineLeadLabel(m)}: ${a.name}',
+          body: [
+            if ((courseNames[a.courseId] ?? '').isNotEmpty) courseNames[a.courseId]!,
+            'Due ${hm(due)} ${due.day}/${due.month}',
+          ].join(' · '),
+        ),
+      );
+    }
+  }
+  out.sort((a, b) => a.at.compareTo(b.at));
+  return out;
+}
+
+/// Class and deadline reminders together: the soonest [max], in time order,
+/// so both kinds share the phone's limit fairly.
+List<PlannedReminder> mergePlans(List<PlannedReminder> a, List<PlannedReminder> b, {required int max}) {
+  final all = [...a, ...b]..sort((x, y) => x.at.compareTo(y.at));
+  final seen = <int>{};
+  return [
+    for (final r in all)
+      if (seen.add(r.id)) r,
+  ].take(max).toList();
 }
 
 /// Lead times offered in Settings, in minutes.
@@ -90,7 +157,42 @@ class ReminderService {
     priority: Priority.high,
     category: AndroidNotificationCategory.reminder,
   );
-  static const _details = NotificationDetails(android: _channel, iOS: DarwinNotificationDetails());
+  static const _details = NotificationDetails(
+    android: _channel,
+    iOS: DarwinNotificationDetails(),
+    linux: LinuxNotificationDetails(),
+    windows: WindowsNotificationDetails(),
+  );
+  static const _deadlineDetails = NotificationDetails(
+    android: AndroidNotificationDetails(
+      'deadline_reminders',
+      'Deadline reminders',
+      channelDescription: 'Reminders before Canvas assignments are due',
+      importance: Importance.high,
+      priority: Priority.high,
+      category: AndroidNotificationCategory.reminder,
+    ),
+    iOS: DarwinNotificationDetails(),
+    linux: LinuxNotificationDetails(),
+    windows: WindowsNotificationDetails(),
+  );
+  static const _marksDetails = NotificationDetails(
+    android: AndroidNotificationDetails(
+      'new_marks',
+      'New marks',
+      channelDescription: 'When a lecturer releases a mark in Canvas',
+      importance: Importance.defaultImportance,
+      // Hide the mark itself on a locked screen.
+      visibility: NotificationVisibility.private,
+    ),
+    iOS: DarwinNotificationDetails(),
+    linux: LinuxNotificationDetails(),
+    windows: WindowsNotificationDetails(),
+  );
+
+  /// Linux can't schedule notifications, so there MyHWU keeps the timers
+  /// itself while it's running.
+  final Map<int, Timer> _heldHere = {};
 
   Future<void> init() async {
     if (_ready) return;
@@ -112,6 +214,12 @@ class ReminderService {
           requestBadgePermission: false,
           requestSoundPermission: false,
         ),
+        linux: LinuxInitializationSettings(defaultActionName: 'Open MyHWU'),
+        windows: WindowsInitializationSettings(
+          appName: 'MyHWU',
+          appUserModelId: 'io.adamalnajar.myhwuremastered',
+          guid: '85fcb73a-17e7-426d-8861-06dfbe68f61d',
+        ),
       ),
     );
     _ready = true;
@@ -125,6 +233,8 @@ class ReminderService {
   /// Asks to show notifications. Returns whether they're allowed.
   Future<bool> requestPermission() async {
     await init();
+    // Computers don't ask; notifications are managed in system settings.
+    if (Device.isDesktop) return true;
     if (Platform.isIOS) {
       return await _ios?.requestPermissions(alert: true, sound: true, badge: false) ?? false;
     }
@@ -133,6 +243,7 @@ class ReminderService {
 
   Future<ReminderAccess> access() async {
     await init();
+    if (Device.isDesktop) return ReminderAccess.allowed;
     if (Platform.isAndroid) {
       final on = await _android?.areNotificationsEnabled();
       return on == null ? ReminderAccess.unknown : (on ? ReminderAccess.allowed : ReminderAccess.denied);
@@ -155,32 +266,70 @@ class ReminderService {
     if (Platform.isAndroid) await _android?.requestExactAlarmsPermission();
   }
 
-  /// Replaces all class reminders with a fresh set. Returns how many were set.
-  Future<int> reschedule(List<ClassSession> sessions, {required int minutesBefore, required bool enabled}) async {
+  /// Replaces every scheduled reminder with [plan]. Returns how many were set.
+  ///
+  /// Only reminders still waiting are cancelled, so one already showing on
+  /// the phone (or a new-mark alert) isn't wiped away.
+  Future<int> reschedule(List<PlannedReminder> plan) async {
     await init();
-    // Class reminders are the only notifications MyHWU schedules.
-    await _plugin.cancelAll();
-    if (!enabled || await access() == ReminderAccess.denied) return 0;
+    for (final t in _heldHere.values) {
+      t.cancel();
+    }
+    _heldHere.clear();
+    if (!Device.scheduledNotifications) return _holdHere(plan);
+    for (final p in await _plugin.pendingNotificationRequests()) {
+      await _plugin.cancel(id: p.id);
+    }
+    if (plan.isEmpty || await access() == ReminderAccess.denied) return 0;
     final exact = await canBeExact();
-    final plan = planReminders(sessions, minutesBefore: minutesBefore, now: DateTime.now(), max: maxPendingReminders);
     for (final r in plan) {
       await _plugin.zonedSchedule(
         id: r.id,
         title: r.title,
         body: r.body,
         scheduledDate: _at(r.at),
-        notificationDetails: _details,
+        notificationDetails: r.kind == ReminderKind.deadline ? _deadlineDetails : _details,
         androidScheduleMode: exact
             ? AndroidScheduleMode.exactAllowWhileIdle
             : AndroidScheduleMode.inexactAllowWhileIdle,
-        payload: 'class',
+        payload: r.kind.name,
       );
     }
     return plan.length;
   }
 
+  int _holdHere(List<PlannedReminder> plan) {
+    final now = DateTime.now();
+    for (final r in plan) {
+      final wait = r.at.difference(now);
+      if (wait.isNegative) continue;
+      _heldHere[r.id] = Timer(wait, () {
+        _heldHere.remove(r.id);
+        _plugin.show(
+          id: r.id,
+          title: r.title,
+          body: r.body,
+          notificationDetails: r.kind == ReminderKind.deadline ? _deadlineDetails : _details,
+          payload: r.kind.name,
+        );
+      });
+    }
+    return _heldHere.length;
+  }
+
+  /// Shows a notification now, e.g. "New mark in Data Structures".
+  Future<void> showNow({required int id, required String title, required String body}) async {
+    await init();
+    if (await access() == ReminderAccess.denied) return;
+    await _plugin.show(id: id, title: title, body: body, notificationDetails: _marksDetails, payload: 'mark');
+  }
+
   Future<void> cancelAll() async {
     await init();
+    for (final t in _heldHere.values) {
+      t.cancel();
+    }
+    _heldHere.clear();
     await _plugin.cancelAll();
   }
 

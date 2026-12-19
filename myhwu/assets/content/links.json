@@ -6,7 +6,7 @@
       "title": "Study",
       "links": [
         {"title": "Official portal", "url": "https://portal.hw.ac.uk/", "note": "portal.hw.ac.uk"},
-        {"title": "Student Self Service", "url": "https://myhwu.hw.ac.uk/ssomanager/c/SSB", "note": "Records, results, registration"},
+        {"title": "Student Self Service", "url": "https://banner.hw.ac.uk/ssomanager/c/SSB", "note": "Records, results, registration"},
         {"title": "Teaching timetables", "url": "https://timetableexplorer.hw.ac.uk/", "note": "Timetable Explorer"},
         {"title": "Canvas", "url": "https://canvas.hw.ac.uk", "note": "Courses and coursework"},
         {"title": "Library Discovery", "url": "https://discovery.hw.ac.uk/", "note": "Search books and articles"}

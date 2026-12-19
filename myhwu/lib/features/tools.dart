@@ -103,7 +103,12 @@ class ExamsScreen extends StatelessWidget {
               icon: Icons.history_edu_outlined,
               onTap: () => openUrl(context, 'https://www.macs.hw.ac.uk/cs/localinfo/pastpapers/index.htm'),
             ),
-            const Note('Exam countdowns from your own timetable are planned.'),
+            RowTile(
+              title: 'Revise with AI',
+              subtitle: 'Pick an exam and your course files',
+              icon: Icons.auto_awesome_outlined,
+              onTap: () => context.go('/more/study'),
+            ),
           ],
         ),
       ),

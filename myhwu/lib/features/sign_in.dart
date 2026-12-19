@@ -16,12 +16,21 @@ import '../services/timetable_sync.dart';
 /// class list Timetable Explorer's own page receives (see TimetableSync);
 /// that script runs only on timetableexplorer.hw.ac.uk.
 class SignInScreen extends StatefulWidget {
-  const SignInScreen({super.key, required this.service, this.browseOnly = false});
+  const SignInScreen({super.key, required this.service, this.browseOnly = false, this.startUrl});
+
+  String get firstUrl {
+    final u = Uri.tryParse(startUrl ?? '');
+    return u != null && u.scheme == 'https' && u.host == service.host ? u.toString() : service.loginUrl;
+  }
 
   final PortalService service;
 
   /// Just show the official site (signed in), without closing on success.
   final bool browseOnly;
+
+  /// A page on the service to open instead of its home page (browse only).
+  /// Ignored unless it's on the service's own site.
+  final String? startUrl;
 
   @override
   State<SignInScreen> createState() => _SignInScreenState();
@@ -86,6 +95,7 @@ class _SignInScreenState extends State<SignInScreen> {
     final state = AppScope.read(context);
     state.setStatus(widget.service, ConnectionStatus.connected);
     if (widget.service == PortalService.canvas) state.refreshCanvas();
+    if (widget.service == PortalService.selfService) state.syncSelfService(force: true);
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Signed in to ${widget.service.title}')));
     context.pop();
   }
@@ -116,7 +126,11 @@ class _SignInScreenState extends State<SignInScreen> {
         ),
         actions: [
           // For sites that don't redirect when you're already signed in.
-          if (!widget.browseOnly && !_isTimetable && _host == widget.service.host)
+          // Also on any other Heriot-Watt page once Microsoft's sign-in is
+          // done, in case a site moves to a new address after login.
+          if (!widget.browseOnly &&
+              !_isTimetable &&
+              (_host == widget.service.host || (_passedLogin && _host.endsWith('.hw.ac.uk'))))
             TextButton(onPressed: _markSignedIn, child: const Text('I\'m signed in')),
         ],
         bottom: _progress < 1
@@ -130,7 +144,7 @@ class _SignInScreenState extends State<SignInScreen> {
         children: [
           Expanded(
             child: InAppWebView(
-              initialUrlRequest: URLRequest(url: WebUri(widget.service.loginUrl)),
+              initialUrlRequest: URLRequest(url: WebUri(widget.firstUrl)),
               initialUserScripts: _isTimetable ? UnmodifiableListView([TimetableSync.captureScript]) : null,
               onWebViewCreated: (c) => _capture?.attach(c),
               initialSettings: InAppWebViewSettings(

@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/app_state.dart';
+import '../core/theme.dart';
 import '../services/portal_service.dart';
 import '../widgets/common.dart';
 
@@ -50,86 +51,89 @@ class WelcomeScreen extends StatelessWidget {
   }
 }
 
-class SetupScreen extends StatefulWidget {
+/// Your details, read from Student Self Service: nothing to type. Until
+/// Self Service is signed in, only the campus can be picked (it decides
+/// which links you see).
+class SetupScreen extends StatelessWidget {
   const SetupScreen({super.key});
-
-  @override
-  State<SetupScreen> createState() => _SetupScreenState();
-}
-
-class _SetupScreenState extends State<SetupScreen> {
-  late final AppState _state = AppScope.read(context);
-  late final _name = TextEditingController(text: _state.name);
-  late final _programme = TextEditingController(text: _state.programme);
-  late String _campus = _state.campusId;
-
-  @override
-  void dispose() {
-    _name.dispose();
-    _programme.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final text = Theme.of(context).textTheme;
+    final p = state.selfService?.profile ?? const <String, String>{};
+    final signedIn = state.status(PortalService.selfService) == ConnectionStatus.connected;
+    final onboarding = !state.onboarded;
     return Scaffold(
-      appBar: AppBar(title: const Text('Setup')),
+      appBar: AppBar(title: Text(onboarding ? 'Setup' : 'Your details')),
       body: PageList(
         children: [
-          Text('STEP 1 OF 2', style: text.labelMedium),
-          Text('Where do you study?', style: text.headlineSmall?.copyWith(fontWeight: FontWeight.w700)),
-          const Note('Picks the right links for your campus. You can change it later in Settings.'),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final c in state.campuses)
-                ChoiceChip(
-                  label: Text(c.name),
-                  selected: _campus == c.id,
-                  onSelected: (_) => setState(() => _campus = c.id),
-                ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          TextField(
-            controller: _name,
-            textCapitalization: TextCapitalization.words,
-            decoration: const InputDecoration(
-              labelText: 'Your first name',
-              helperText: 'Only stored on this phone',
-              border: OutlineInputBorder(),
+          if (onboarding) Text('STEP 1 OF 2', style: text.labelMedium),
+          Text('Your details', style: text.headlineSmall?.copyWith(fontWeight: FontWeight.w700)),
+          if (p.isNotEmpty) ...[
+            Card(
+              child: Column(
+                children: [
+                  for (final (key, label) in const [
+                    ('name', 'Name'),
+                    ('studentId', 'Student ID'),
+                    ('programme', 'Programme'),
+                    ('campus', 'Campus'),
+                    ('year', 'Year of study'),
+                    ('email', 'University email'),
+                  ])
+                    if (p[key] case final v?) ListTile(dense: true, title: Text(label), subtitle: Text(v)),
+                ],
+              ),
             ),
-          ),
-          TextField(
-            controller: _programme,
-            decoration: const InputDecoration(
-              labelText: 'School / programme',
-              hintText: 'e.g. MACS · Computer Science',
-              border: OutlineInputBorder(),
+            Note(
+              'From Student Self Service, updated ${timeAgo(state.selfService!.fetched)}. '
+              'If something is wrong, it needs changing in Self Service itself.',
             ),
-          ),
+          ] else
+            const Note(
+              'MyHWU reads your name, programme and campus from Student Self Service, '
+              'so there\'s nothing to type. Your password stays with the university.',
+            ),
+          if (state.selfServiceLoading) ...[
+            const Text('Reading your details from Self Service…'),
+            const LinearProgressIndicator(),
+          ] else if (!signedIn)
+            FilledButton.icon(
+              icon: const Icon(Icons.badge_outlined),
+              label: const Text('Fill in from Self Service'),
+              onPressed: () => context.push('/signin/selfService'),
+            )
+          else
+            OutlinedButton.icon(
+              icon: const Icon(Icons.refresh),
+              label: Text(p.isEmpty ? 'Read my details again' : 'Update from Self Service'),
+              onPressed: () => state.syncSelfService(force: true),
+            ),
+          if (state.selfServiceError != null) Note(state.selfServiceError!),
+          if (p['campus'] == null || AppState.matchCampus(p['campus']!) == null) ...[
+            const SectionHeader('Campus'),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final c in state.campuses)
+                  ChoiceChip(
+                    label: Text(c.name),
+                    selected: state.campusId == c.id,
+                    onSelected: (_) => state.update((s) => s.campusId = c.id),
+                  ),
+              ],
+            ),
+          ],
           const SizedBox(height: 8),
-          FilledButton(
-            onPressed: () {
-              state.update((s) {
-                s.name = _name.text.trim();
-                s.programme = _programme.text.trim();
-                s.campusId = _campus;
-              });
-              context.go('/connect');
-            },
-            child: const Text('Continue'),
-          ),
+          if (onboarding) FilledButton(onPressed: () => context.go('/connect'), child: const Text('Continue')),
         ],
       ),
     );
   }
 }
 
-/// Step 2 of setup, and the "Connected accounts" page in Settings.
 class ConnectScreen extends StatelessWidget {
   const ConnectScreen({super.key, this.fromSettings = false});
 
@@ -153,7 +157,7 @@ class ConnectScreen extends StatelessWidget {
           Text('Sign in to your services', style: text.headlineSmall?.copyWith(fontWeight: FontWeight.w700)),
           const Note(
             'You sign in on the real Heriot-Watt and Microsoft pages, inside the app. '
-            'Your login stays on this phone. MyHWU never sees your password.',
+            'Your login stays on this device. MyHWU never sees your password.',
           ),
           for (final s in PortalService.values) ServiceTile(service: s),
           const RowTile(
@@ -212,10 +216,17 @@ class ServiceTile extends StatelessWidget {
             context: context,
             builder: (c) => AlertDialog(
               title: Text('Sign out of ${service.title}?'),
-              content: const Text('This removes its login from this phone.'),
+              content: Text(
+                'This removes its login from this device. Your Microsoft sign-in stays, so signing back in is '
+                'quick. To remove every sign-in, use Erase everything in Settings.',
+              ),
               actions: [
                 TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
-                FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Sign out')),
+                FilledButton(
+                  style: compactButton,
+                  onPressed: () => Navigator.pop(c, true),
+                  child: const Text('Sign out'),
+                ),
               ],
             ),
           );

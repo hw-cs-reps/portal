@@ -50,11 +50,14 @@ void main() {
   });
 
   test('nextPage reads the Link header', () {
+    const c = 'https://canvas.hw.ac.uk/api/v1/a';
     expect(CanvasApi.nextPage(null), isNull);
-    expect(CanvasApi.nextPage('<https://x/a?page=1>; rel="current"'), isNull);
-    expect(
-      CanvasApi.nextPage('<https://x/a?page=1>; rel="current", <https://x/a?page=3>; rel="next"').toString(),
-      'https://x/a?page=3',
-    );
+    expect(CanvasApi.nextPage('<$c?page=1>; rel="current"'), isNull);
+    expect(CanvasApi.nextPage('<$c?page=1>; rel="current", <$c?page=3>; rel="next"').toString(), '$c?page=3');
+  });
+
+  test('nextPage never leaves Canvas, so the cookie stays there', () {
+    expect(CanvasApi.nextPage('<https://evil.example/a?page=2>; rel="next"'), isNull);
+    expect(CanvasApi.nextPage('<http://canvas.hw.ac.uk/api/v1/a?page=2>; rel="next"'), isNull);
   });
 }

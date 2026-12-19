@@ -6,6 +6,18 @@
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>fetch</string>
+	</array>
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>io.adamalnajar.myhwuremastered.marks</string>
+	</array>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>MyHWU adds your timetable to a "MyHWU timetable" calendar when you turn this on. It doesn't change your other calendars.</string>
+	<key>NSCalendarsUsageDescription</key>
+	<string>MyHWU adds your timetable to a "MyHWU timetable" calendar when you turn this on. It doesn't change your other calendars.</string>
 	<key>CFBundleDisplayName</key>
 	<string>MyHWU</string>
 	<key>CFBundleExecutable</key>

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/app_state.dart';
 import '../core/open_link.dart';
 import '../data/models.dart';
+import '../widgets/announcement_sheet.dart';
 import '../widgets/common.dart';
 
 class MoreScreen extends StatelessWidget {
@@ -19,7 +20,9 @@ class MoreScreen extends StatelessWidget {
         children: [
           const SectionHeader('Study'),
           item('Grades', 'Coursework marks', Icons.insights_outlined, '/canvas/grades'),
-          item('Exams', 'Timetables, results, resits', Icons.event_note_outlined, '/more/exams'),
+          item('Official results', 'From Student Self Service', Icons.workspace_premium_outlined, '/more/results'),
+          item('Exams', 'Timetables, resits', Icons.event_note_outlined, '/more/exams'),
+          item('Revise with AI', 'Summaries, plans and practice questions', Icons.auto_awesome_outlined, '/more/study'),
           const SectionHeader('University'),
           item('Microsoft 365', 'Outlook, Teams, OneDrive', Icons.apps_outlined, '/more/m365'),
           item('Resources', 'Library, IT, printing, payments', Icons.inventory_2_outlined, '/more/resources'),
@@ -116,14 +119,18 @@ class ResourcesScreen extends StatelessWidget {
 }
 
 class AnnouncementsScreen extends StatefulWidget {
-  const AnnouncementsScreen({super.key});
+  const AnnouncementsScreen({super.key, this.courseId});
+
+  /// Opens filtered to one Canvas course.
+  final String? courseId;
 
   @override
   State<AnnouncementsScreen> createState() => _AnnouncementsScreenState();
 }
 
 class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
-  String _filter = 'All';
+  /// 'All', 'MyHWU', 'Canvas', or a Canvas course id.
+  late String _filter = widget.courseId ?? 'All';
 
   @override
   Widget build(BuildContext context) {
@@ -136,26 +143,46 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
           final mine = repo.where((a) => a.campus == null || a.campus == state.campusId);
           final all = [...mine, ...state.canvasAnnouncements]..sort((a, b) => b.date.compareTo(a.date));
           final shown = switch (_filter) {
-            'MyHWU' => all.where((a) => a.source == 'MyHWU'),
-            'Canvas' => all.where((a) => a.source != 'MyHWU'),
-            _ => all,
+            'All' => all,
+            'MyHWU' => all.where((a) => a.courseId == null),
+            'Canvas' => all.where((a) => a.courseId != null),
+            final id => all.where((a) => a.courseId == id),
           }.toList();
+          // Only courses that have posted something get a chip.
+          final withNews = [
+            for (final c in state.courses)
+              if (state.canvasAnnouncements.any((a) => a.courseId == c.id)) c,
+          ];
           return PageList(
             onRefresh: state.refreshCanvas,
             children: [
-              Wrap(
-                spacing: 8,
-                children: [
-                  for (final f in const ['All', 'Canvas', 'MyHWU'])
-                    ChoiceChip(label: Text(f), selected: _filter == f, onSelected: (_) => setState(() => _filter = f)),
-                ],
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    for (final (id, label) in [
+                      ('All', 'All'),
+                      ('Canvas', 'Canvas'),
+                      ('MyHWU', 'MyHWU'),
+                      for (final c in withNews) (c.id, c.code.isNotEmpty ? c.code : c.name),
+                    ])
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: ChoiceChip(
+                          label: Text(label),
+                          selected: _filter == id,
+                          onSelected: (_) => setState(() => _filter = id),
+                        ),
+                      ),
+                  ],
+                ),
               ),
               if (shown.isEmpty) const Note('Nothing here yet.'),
               for (final a in shown)
                 Card(
                   clipBehavior: Clip.antiAlias,
                   child: InkWell(
-                    onTap: a.url == null ? null : () => openUrl(context, a.url!),
+                    onTap: () => showAnnouncement(context, a),
                     child: Padding(
                       padding: const EdgeInsets.all(14),
                       child: Column(

@@ -3,10 +3,13 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/app_state.dart';
+import '../core/platform.dart';
+import '../core/theme.dart';
 import '../core/open_link.dart';
 import '../services/portal_service.dart';
 import '../services/reminders.dart';
 import '../widgets/common.dart';
+import 'desktop_files.dart';
 import 'onboarding.dart';
 
 const repoUrl = 'https://github.com/AdamAlNajar/MYHWU-Unofficial';
@@ -42,16 +45,22 @@ class ProfileScreen extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      state.name.isEmpty ? 'Student' : state.name,
+                      state.selfService?.profile['name'] ?? (state.name.isEmpty ? 'Student' : state.name),
                       style: text.titleLarge?.copyWith(fontWeight: FontWeight.w700),
                     ),
-                    Text([if (state.programme.isNotEmpty) state.programme, state.campusName].join(' · ')),
+                    Text(
+                      [
+                        ?state.selfService?.profile['studentId'],
+                        if (state.programme.isNotEmpty) state.programme,
+                        state.campusName,
+                      ].join(' · '),
+                    ),
                   ],
                 ),
               ),
               IconButton(
-                tooltip: 'Edit',
-                icon: const Icon(Icons.edit_outlined),
+                tooltip: 'Your details',
+                icon: const Icon(Icons.badge_outlined),
                 onPressed: () => context.push('/setup'),
               ),
             ],
@@ -66,6 +75,36 @@ class ProfileScreen extends StatelessWidget {
           Card(
             child: Column(
               children: [
+                if (Device.deviceCalendar)
+                  SwitchListTile(
+                    title: const Text('Add timetable to my calendar'),
+                    subtitle: const Text('A "MyHWU timetable" calendar, updated on every sync'),
+                    value: state.calendarSync,
+                    onChanged: (v) async {
+                      final err = await state.setCalendarSync(v);
+                      if (err != null && context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err)));
+                      }
+                    },
+                  ),
+                ListTile(
+                  leading: const Icon(Icons.ios_share),
+                  title: const Text('Export timetable (.ics)'),
+                  subtitle: Text(
+                    Device.isDesktop
+                        ? 'Saves to Downloads for Outlook, Google Calendar or Thunderbird. Import again after changes.'
+                        : 'For Outlook or another calendar app',
+                  ),
+                  onTap: () => exportTimetable(context),
+                ),
+                if (Device.isDesktop && !Device.scheduledNotifications)
+                  const ListTile(
+                    leading: Icon(Icons.info_outline),
+                    title: Text('On Linux, reminders show while MyHWU is open'),
+                    subtitle: Text(
+                      'Linux can\'t deliver them while the app is closed. Leave MyHWU running in the background.',
+                    ),
+                  ),
                 SwitchListTile(
                   title: const Text('Class reminders'),
                   subtitle: Text(
@@ -99,11 +138,43 @@ class ProfileScreen extends StatelessWidget {
                   const _ExactAlarmRow(),
                 ],
                 SwitchListTile(
-                  title: const Text('Deadline reminders'),
-                  subtitle: const Text('Coming soon'),
-                  value: state.deadlineReminders,
-                  onChanged: (v) => state.update((s) => s.deadlineReminders = v),
+                  title: const Text('New mark alerts'),
+                  subtitle: const Text('When a lecturer releases a mark in Canvas. Checked a few times a day.'),
+                  value: state.markAlerts,
+                  onChanged: state.setMarkAlerts,
                 ),
+                SwitchListTile(
+                  title: const Text('Deadline reminders'),
+                  subtitle: Text(
+                    state.deadlineReminders
+                        ? 'Before Canvas work is due: ${state.deadlineLeads.map(deadlineLeadLabel).join(', ')}'
+                        : 'Off',
+                  ),
+                  value: state.deadlineReminders,
+                  onChanged: (v) async {
+                    if (v && state.reminders != null) await state.reminders!.requestPermission();
+                    await state.setReminders(deadlines: v);
+                  },
+                ),
+                if (state.deadlineReminders)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final m in deadlineChoices)
+                          FilterChip(
+                            label: Text(deadlineLeadLabel(m)),
+                            selected: state.deadlineLeads.contains(m),
+                            onSelected: (on) {
+                              final next = on ? [...state.deadlineLeads, m] : (state.deadlineLeads.toList()..remove(m));
+                              if (next.isNotEmpty) state.setReminders(deadlineLeads: next);
+                            },
+                          ),
+                      ],
+                    ),
+                  ),
                 SwitchListTile(
                   title: const Text('Hide grades'),
                   subtitle: const Text('Show •• until you tap'),
@@ -142,19 +213,23 @@ class ProfileScreen extends StatelessWidget {
               final ok = await showDialog<bool>(
                 context: context,
                 builder: (c) => AlertDialog(
-                  title: const Text('Erase MyHWU from this phone?'),
+                  title: const Text('Erase MyHWU from this device?'),
                   content: const Text(
                     'This signs you out of every service and deletes your settings. It can\'t be undone.',
                   ),
                   actions: [
                     TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
-                    FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Erase')),
+                    FilledButton(
+                      style: compactButton,
+                      onPressed: () => Navigator.pop(c, true),
+                      child: const Text('Erase'),
+                    ),
                   ],
                 ),
               );
               if (ok == true) await state.eraseEverything();
             },
-            child: const Text('Sign out & erase data on this phone'),
+            child: const Text('Sign out & erase data on this device'),
           ),
         ],
       ),
@@ -266,7 +341,7 @@ class AboutScreen extends StatelessWidget {
           ),
           const RowTile(
             title: 'Privacy',
-            subtitle: 'Everything stays on your phone. No accounts, no tracking.',
+            subtitle: 'Everything stays on your device. No accounts, no tracking.',
             icon: Icons.privacy_tip_outlined,
           ),
           RowTile(

@@ -7,13 +7,18 @@ import '../core/open_link.dart';
 class PageList extends StatelessWidget {
   const PageList({super.key, required this.children, this.onRefresh});
 
+  static const maxWidth = 760.0;
+
   final List<Widget> children;
   final Future<void> Function()? onRefresh;
 
   @override
   Widget build(BuildContext context) {
+    // On wide windows, keep lines a comfortable length to read instead of
+    // stretching cards across the whole screen.
+    final side = ((MediaQuery.sizeOf(context).width - maxWidth) / 2).clamp(16.0, double.infinity);
     final list = ListView(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+      padding: EdgeInsets.fromLTRB(side, 16, side, 24),
       physics: const AlwaysScrollableScrollPhysics(),
       children: [
         for (var i = 0; i < children.length; i++) ...[if (i > 0) const SizedBox(height: 10), children[i]],

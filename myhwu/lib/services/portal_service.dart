@@ -22,8 +22,10 @@ enum PortalService {
   selfService(
     title: 'Student Self Service',
     description: 'Official results and personal details',
-    loginUrl: 'https://myhwu.hw.ac.uk/ssomanager/c/SSB',
-    host: 'myhwu.hw.ac.uk',
+    // myhwu.hw.ac.uk/ssomanager/c/SSB only forwards here now; Self Service
+    // (Ellucian Banner) runs on banner.hw.ac.uk, before and after sign-in.
+    loginUrl: 'https://banner.hw.ac.uk/ssomanager/c/SSB',
+    host: 'banner.hw.ac.uk',
   );
 
   const PortalService({required this.title, required this.description, required this.loginUrl, required this.host});
@@ -61,8 +63,26 @@ enum PortalService {
 
   Future<String> cookieHeader() async => (await cookies()).map((c) => '${c.name}=${c.value}').join('; ');
 
-  /// Forget this service's login on this phone.
+  /// Forget this service's login on this device. The Microsoft sign-in
+  /// stays, so signing back in is quick; see [forgetAllSignIns].
   Future<void> signOut() => CookieManager.instance().deleteCookies(url: WebUri('https://$host/'));
+
+  /// Removes everything the in-app browser keeps: every cookie (the
+  /// Microsoft sign-in included), saved site data and the cache. Without
+  /// this, the next person on a shared computer could sign straight back in.
+  static Future<void> forgetAllSignIns() async {
+    Future<void> attempt(Future<void> Function() f) async {
+      try {
+        await f();
+      } catch (_) {
+        // Not every platform supports every kind of clearing.
+      }
+    }
+
+    await attempt(() => CookieManager.instance().deleteAllCookies());
+    await attempt(() => WebStorageManager.instance().deleteAllData());
+    await attempt(() => InAppWebViewController.clearAllCache());
+  }
 }
 
 enum ConnectionStatus { signedOut, connected, expired }

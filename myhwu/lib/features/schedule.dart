@@ -2,6 +2,8 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/app_state.dart';
+import '../core/open_link.dart';
+import '../core/theme.dart';
 import '../data/timetable.dart';
 import '../services/portal_service.dart';
 import '../services/reminders.dart';
@@ -90,6 +92,28 @@ class _TimetableScreenState extends State<TimetableScreen> {
           if (state.timetableError != null) Note(state.timetableError!),
           if (hasData) ...[
             const ReminderPrompt(),
+            if (state.courseGroups.isNotEmpty && state.groupsChosen == 0)
+              Card(
+                color: Theme.of(context).colorScheme.secondaryContainer,
+                child: ListTile(
+                  leading: const Icon(Icons.groups_outlined),
+                  title: const Text('Choose your groups'),
+                  subtitle: const Text(
+                    'Some courses run classes for several groups. Pick yours so your '
+                    'timetable has no clashes and you only get reminders for your own classes.',
+                  ),
+                  onTap: () => showGroupFilters(context),
+                ),
+              ),
+            if (state.courseGroups.isNotEmpty)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton.icon(
+                  onPressed: () => showGroupFilters(context),
+                  icon: const Icon(Icons.filter_list),
+                  label: Text(state.groupsChosen == 0 ? 'Group filters' : 'Group filters (${state.groupsChosen})'),
+                ),
+              ),
             _WeekBar(week: _week, onPrev: () => _shiftWeek(-1), onNext: () => _shiftWeek(1)),
             ..._weekDays(state),
             if (state.timetableSynced != null)
@@ -180,10 +204,108 @@ class _DaySection extends StatelessWidget {
           ),
         ),
         if (classes.isEmpty) const Note('No classes'),
-        for (final c in classes) Padding(padding: const EdgeInsets.only(bottom: 8), child: ClassTile(c)),
+        ..._withGaps(classes),
       ],
     );
   }
+}
+
+/// The day's classes with their free gaps in between.
+List<Widget> _withGaps(List<ClassSession> classes) {
+  final gaps = {for (final g in freeGaps(classes)) g.end: g};
+  return [
+    for (final c in classes) ...[
+      if (gaps[c.start] case final g?) _GapRow(g),
+      Padding(padding: const EdgeInsets.only(bottom: 8), child: ClassTile(c)),
+    ],
+  ];
+}
+
+class _GapRow extends StatelessWidget {
+  const _GapRow(this.gap);
+
+  final FreeGap gap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colour = Theme.of(context).colorScheme.onSurfaceVariant;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+      child: Row(
+        children: [
+          Icon(Icons.free_breakfast_outlined, size: 16, color: colour),
+          const SizedBox(width: 8),
+          Expanded(child: Note('Free ${hm(gap.start)}–${hm(gap.end)} · ${durationLabel(gap.length)}')),
+        ],
+      ),
+    );
+  }
+}
+
+/// Directions to a class's building in the phone's maps app.
+Future<void> openDirections(BuildContext context, ClassSession s) {
+  final campus = AppScope.read(context).campus?.name ?? '';
+  final place = [
+    if (s.building.isNotEmpty) s.building else s.room,
+    'Heriot-Watt University',
+    campus,
+  ].where((x) => x.isNotEmpty).join(', ');
+  return openUrl(context, 'https://www.google.com/maps/search/?api=1&query=${Uri.encodeComponent(place)}');
+}
+
+void showClassDetails(BuildContext context, ClassSession s) {
+  showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    isScrollControlled: true,
+    builder: (context) => SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(s.title, style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: 4),
+            Text(
+              [
+                if (s.courseCode.isNotEmpty) s.courseCode,
+                if (s.type.isNotEmpty) s.type,
+                if (s.group.isNotEmpty) s.group,
+              ].join(' · '),
+            ),
+            const SizedBox(height: 12),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.schedule),
+              title: Text('${_days[s.start.weekday - 1]} ${shortDate(s.start)}, ${s.timeRange}'),
+              subtitle: s.weekLabel.isEmpty ? null : Text(s.weekLabel),
+            ),
+            if (s.where.isNotEmpty)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.place_outlined),
+                title: Text(s.where),
+              ),
+            if (s.staff.isNotEmpty)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.person_outline),
+                title: Text(s.staff),
+              ),
+            if (s.where.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              FilledButton.icon(
+                onPressed: () => openDirections(context, s),
+                icon: const Icon(Icons.directions),
+                label: const Text('Directions'),
+              ),
+            ],
+          ],
+        ),
+      ),
+    ),
+  );
 }
 
 class ClassTile extends StatelessWidget {
@@ -198,37 +320,42 @@ class ClassTile extends StatelessWidget {
     final happening = !s.start.isAfter(now) && s.end.isAfter(now);
     final details = [if (s.type.isNotEmpty) s.type, if (s.where.isNotEmpty) s.where].join(' · ');
     return Card(
+      clipBehavior: Clip.antiAlias,
       color: happening ? Theme.of(context).colorScheme.primaryContainer : null,
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SizedBox(
-              width: 52,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(hm(s.start), style: const TextStyle(fontWeight: FontWeight.w700)),
-                  Text(hm(s.end), style: Theme.of(context).textTheme.bodySmall),
-                ],
+      child: InkWell(
+        onTap: () => showClassDetails(context, s),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                width: 52,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(hm(s.start), style: const TextStyle(fontWeight: FontWeight.w700)),
+                    Text(hm(s.end), style: Theme.of(context).textTheme.bodySmall),
+                  ],
+                ),
               ),
-            ),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    s.title,
-                    style: TextStyle(fontWeight: FontWeight.w600, fontStyle: s.nonTeaching ? FontStyle.italic : null),
-                  ),
-                  if (details.isNotEmpty) Text(details),
-                  if (s.staff.isNotEmpty) Note(s.staff),
-                ],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      s.title,
+                      style: TextStyle(fontWeight: FontWeight.w600, fontStyle: s.nonTeaching ? FontStyle.italic : null),
+                    ),
+                    if (details.isNotEmpty) Text(details),
+                    if (s.group.isNotEmpty) Note(s.group),
+                    if (s.staff.isNotEmpty) Note(s.staff),
+                  ],
+                ),
               ),
-            ),
-            if (happening) const StatusChip('Now', strong: true),
-          ],
+              if (happening) const StatusChip('Now', strong: true),
+            ],
+          ),
         ),
       ),
     );
@@ -271,7 +398,7 @@ class _ReminderPromptState extends State<ReminderPrompt> {
         title: const Text('Get class reminders'),
         subtitle: Text('A notification ${state.reminderMinutes} min before each class.'),
         trailing: FilledButton(
-          style: FilledButton.styleFrom(minimumSize: const Size(0, 40)),
+          style: compactButton,
           onPressed: () async {
             final ok = await state.reminders!.requestPermission();
             await state.rescheduleReminders();
@@ -279,7 +406,7 @@ class _ReminderPromptState extends State<ReminderPrompt> {
             if (!ok && context.mounted) {
               ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(
-                  content: Text('Notifications are off for MyHWU. Turn them on in your phone\'s Settings.'),
+                  content: Text('Notifications are off for MyHWU. Turn them on in your device\'s settings.'),
                 ),
               );
             }
@@ -289,4 +416,80 @@ class _ReminderPromptState extends State<ReminderPrompt> {
       ),
     );
   }
+}
+
+/// Timetable Explorer's "Group Filters": tick your group in each course.
+Future<void> showGroupFilters(BuildContext context) {
+  final state = AppScope.read(context);
+  final chosen = {for (final e in state.groupSelection.entries) e.key: e.value.toSet()};
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (context) => StatefulBuilder(
+      builder: (context, setSheet) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.7,
+        maxChildSize: 0.95,
+        builder: (context, scroll) => Column(
+          children: [
+            Expanded(
+              child: ListView(
+                controller: scroll,
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                children: [
+                  Text('Group filters', style: Theme.of(context).textTheme.titleLarge),
+                  const SizedBox(height: 4),
+                  const Note('Choose your group in each course. A course with nothing ticked shows every group.'),
+                  for (final c in state.courseGroups) ...[
+                    SectionHeader(c.courseName.isNotEmpty ? '${c.courseCode} · ${c.courseName}' : c.courseCode),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final g in c.groups)
+                          FilterChip(
+                            label: Text(g),
+                            selected: chosen[c.courseCode]?.contains(g) ?? false,
+                            onSelected: (on) => setSheet(() {
+                              final set = chosen.putIfAbsent(c.courseCode, () => <String>{});
+                              on ? set.add(g) : set.remove(g);
+                            }),
+                          ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                child: Row(
+                  children: [
+                    // Each button gets half the row, so they fit on any phone
+                    // and text size (a full-width themed button can't sit in a Row).
+                    Expanded(
+                      child: OutlinedButton(onPressed: () => setSheet(chosen.clear), child: const Text('Clear all')),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: FilledButton(
+                        onPressed: () {
+                          state.setGroups({for (final e in chosen.entries) e.key: e.value.toList()});
+                          Navigator.pop(context);
+                        },
+                        child: const Text('Save'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }

@@ -84,12 +84,16 @@ class Announcement {
     required this.source,
     this.campus,
     this.url,
+    this.courseId,
   });
 
   final String id;
   final String title;
   final String body;
   final DateTime date;
+
+  /// The Canvas course it was posted in; null for MyHWU posts.
+  final String? courseId;
 
   /// 'MyHWU' for posts from the repo, or a Canvas course name.
   final String source;

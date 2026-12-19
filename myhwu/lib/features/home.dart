@@ -3,10 +3,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/app_state.dart';
 import '../core/open_link.dart';
+import '../core/platform.dart';
 import '../data/models.dart';
 import '../data/timetable.dart';
 import '../services/portal_service.dart';
+import '../widgets/announcement_carousel.dart';
 import '../widgets/common.dart';
+import 'search.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
@@ -33,6 +36,16 @@ class HomeScreen extends StatelessWidget {
       appBar: AppBar(
         title: const Text('MyHWU'),
         actions: [
+          // Pull-to-refresh needs a touch screen; computers get a button.
+          if (Device.isDesktop)
+            IconButton(
+              tooltip: 'Refresh',
+              icon: const Icon(Icons.refresh),
+              onPressed: () {
+                state.refreshCanvas();
+                state.syncTimetable(force: true);
+              },
+            ),
           IconButton(
             tooltip: 'Announcements',
             icon: const Icon(Icons.notifications_outlined),
@@ -51,7 +64,7 @@ class HomeScreen extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      state.name.isEmpty ? _greeting(now) : '${_greeting(now)}, ${state.name}',
+                      state.greetingName.isEmpty ? _greeting(now) : '${_greeting(now)}, ${state.greetingName}',
                       style: text.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
                     ),
                     const SizedBox(height: 2),
@@ -62,7 +75,8 @@ class HomeScreen extends StatelessWidget {
               if (week != null) StatusChip(week, strong: true),
             ],
           ),
-          if (state.nextClass(now) case final next?) _NextClassCard(next, now: now),
+          const HomeSearchBar(),
+          // Things that need the student to act come before anything to read.
           for (final s in expired)
             Card(
               color: Theme.of(context).colorScheme.tertiaryContainer,
@@ -79,6 +93,18 @@ class HomeScreen extends StatelessWidget {
               subtitle: 'See deadlines, marks and course announcements here.',
               onTap: () => context.push('/signin/canvas'),
             ),
+          const _Announcements(),
+          const SectionHeader('Shortcuts'),
+          _Shortcuts(),
+          if (state.nextClass(now) case final next?) _NextClassCard(next, now: now),
+          if (_todayLine(state, now) case final line?)
+            Row(
+              children: [
+                const Icon(Icons.today_outlined, size: 18),
+                const SizedBox(width: 8),
+                Expanded(child: Text(line)),
+              ],
+            ),
           if (state.status(PortalService.canvas) != ConnectionStatus.signedOut) ...[
             SectionHeader('Due soon', action: 'View all', onAction: () => context.go('/canvas/assignments')),
             if (state.canvasLoading && due.isEmpty) const LinearProgressIndicator(),
@@ -92,13 +118,23 @@ class HomeScreen extends StatelessWidget {
                 onTap: () => openUrl(context, a.url),
               ),
           ],
-          const SectionHeader('Shortcuts'),
-          _Shortcuts(),
-          const _LatestAnnouncement(),
         ],
       ),
     );
   }
+}
+
+/// "2 more classes today · free 12:00–14:00", or null when nothing is left.
+String? _todayLine(AppState state, DateTime now) {
+  final today = state.sessionsOn(now).where((s) => !s.nonTeaching).toList();
+  if (today.isEmpty) return null;
+  final left = today.where((s) => s.start.isAfter(now)).length;
+  final gaps = freeGaps(today).where((g) => g.end.isAfter(now)).toList();
+  final parts = [
+    left == 0 ? 'No more classes today' : '$left more ${left == 1 ? 'class' : 'classes'} today',
+    if (gaps.isNotEmpty) 'free ${hm(gaps.first.start.isBefore(now) ? now : gaps.first.start)}–${hm(gaps.first.end)}',
+  ];
+  return parts.join(' · ');
 }
 
 class _NextClassCard extends StatelessWidget {
@@ -145,12 +181,17 @@ class _Shortcuts extends StatelessWidget {
     ];
     return Column(
       children: [
-        GridView.count(
-          crossAxisCount: 4,
+        GridView(
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
-          mainAxisSpacing: 8,
-          crossAxisSpacing: 8,
+          // Four across on most phones; fewer, wider tiles on small screens
+          // or with large text, so labels never get cut off.
+          gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+            maxCrossAxisExtent: 96 * MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.6),
+            mainAxisExtent: 76 * MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 2.0),
+            mainAxisSpacing: 8,
+            crossAxisSpacing: 8,
+          ),
           children: [
             for (final (label, icon, onTap) in items)
               Card(
@@ -164,6 +205,8 @@ class _Shortcuts extends StatelessWidget {
                       const SizedBox(height: 6),
                       Text(
                         label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
                         textAlign: TextAlign.center,
                       ),
@@ -192,8 +235,8 @@ class _Shortcuts extends StatelessWidget {
   }
 }
 
-class _LatestAnnouncement extends StatelessWidget {
-  const _LatestAnnouncement();
+class _Announcements extends StatelessWidget {
+  const _Announcements();
 
   @override
   Widget build(BuildContext context) {
@@ -203,17 +246,12 @@ class _LatestAnnouncement extends StatelessWidget {
       builder: (context, repo) {
         final all = [...repo, ...state.canvasAnnouncements]..sort((a, b) => b.date.compareTo(a.date));
         if (all.isEmpty) return const SizedBox.shrink();
-        final a = all.first;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             SectionHeader('Announcements', action: 'View all', onAction: () => context.go('/more/announcements')),
-            RowTile(
-              title: a.title,
-              subtitle: '${a.source} · ${timeAgo(a.date)}',
-              icon: Icons.campaign_outlined,
-              onTap: () => context.go('/more/announcements'),
-            ),
+            // The five newest: enough to catch up, few enough to remember.
+            AnnouncementCarousel(items: all.take(5).toList()),
           ],
         );
       },

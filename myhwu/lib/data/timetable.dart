@@ -18,6 +18,8 @@ class ClassSession {
     this.staff = '',
     this.weekLabel = '',
     this.nonTeaching = false,
+    this.group = '',
+    this.adHoc = false,
   });
 
   /// Stable across syncs, so a reminder for the same class keeps its ID.
@@ -40,6 +42,13 @@ class ClassSession {
   /// Holidays, closures and other entries that aren't a class.
   final bool nonTeaching;
 
+  /// The class group, e.g. "Group A" or "Lab 2", when a course runs the same
+  /// class for several groups. Empty when everyone attends.
+  final String group;
+
+  /// A one-off event from Timetable Explorer's ad-hoc list.
+  final bool adHoc;
+
   String get title => courseName.isNotEmpty ? courseName : (courseCode.isNotEmpty ? courseCode : type);
 
   String get where => [room, building].where((s) => s.isNotEmpty).join(' · ');
@@ -58,6 +67,8 @@ class ClassSession {
     'staff': staff,
     'weekLabel': weekLabel,
     'nonTeaching': nonTeaching,
+    'group': group,
+    'adHoc': adHoc,
   };
 
   factory ClassSession.fromJson(Map<String, dynamic> j) => ClassSession(
@@ -72,8 +83,42 @@ class ClassSession {
     staff: j['staff'] as String? ?? '',
     weekLabel: j['weekLabel'] as String? ?? '',
     nonTeaching: j['nonTeaching'] as bool? ?? false,
+    group: j['group'] as String? ?? '',
+    adHoc: j['adHoc'] as bool? ?? false,
   );
 }
+
+/// The groups a course offers, for the group filter.
+class CourseGroups {
+  const CourseGroups(this.courseCode, this.courseName, this.groups);
+
+  final String courseCode;
+  final String courseName;
+  final List<String> groups;
+}
+
+/// The group choices, built the way Timetable Explorer builds its "Group
+/// Filters": from classes that have a group, leaving out ad-hoc entries,
+/// collected per course, groups sorted, courses sorted by name.
+List<CourseGroups> groupsByCourse(List<ClassSession> sessions) {
+  final byCode = <String, (String, Set<String>)>{};
+  for (final s in sessions) {
+    if (s.group.isEmpty || s.adHoc) continue;
+    byCode.putIfAbsent(s.courseCode, () => (s.courseName, <String>{})).$2.add(s.group);
+  }
+  final out = [for (final e in byCode.entries) CourseGroups(e.key, e.value.$1, e.value.$2.toList()..sort())];
+  out.sort((a, b) => a.courseName.compareTo(b.courseName));
+  return out;
+}
+
+/// Applies the student's group choices exactly as Timetable Explorer does:
+/// a class with a group is kept only if its course has groups chosen and its
+/// group is one of them; a course with nothing chosen shows every group;
+/// classes without a group always show.
+List<ClassSession> applyGroupSelection(List<ClassSession> sessions, Map<String, List<String>> chosen) => [
+  for (final s in sessions)
+    if (s.group.isEmpty || (chosen[s.courseCode]?.isEmpty ?? true) || chosen[s.courseCode]!.contains(s.group)) s,
+];
 
 String hm(DateTime d) => '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
 
@@ -98,6 +143,8 @@ List<ClassSession> parseActivities(List<dynamic> activities) {
       staff: _staff(a['Instructors']),
       nonTeaching: '${a['Type'] ?? ''} $type'.toLowerCase().contains('non-teaching'),
       activity: _str(a['ActivityName']),
+      group: _str(a['Group']),
+      adHoc: _str(a['Type']).toLowerCase().contains('ad-hoc'),
     );
 
     // Each week gives the Monday it starts; the class is ScheduledDay days later.
@@ -121,7 +168,7 @@ List<ClassSession> parseActivities(List<dynamic> activities) {
       final start = DateTime(date.year, date.month, date.day, startTime.$1, startTime.$2);
       var end = DateTime(date.year, date.month, date.day, endTime.$1, endTime.$2);
       if (!end.isAfter(start)) end = start.add(const Duration(hours: 1));
-      final key = [common.code, common.activity, common.type, start.toIso8601String()].join('|');
+      final key = [common.code, common.activity, common.type, common.group, start.toIso8601String()].join('|');
       out[key] = ClassSession(
         id: key,
         courseCode: common.code,
@@ -134,6 +181,8 @@ List<ClassSession> parseActivities(List<dynamic> activities) {
         staff: common.staff,
         weekLabel: weekLabel,
         nonTeaching: common.nonTeaching,
+        group: common.group,
+        adHoc: common.adHoc,
       );
     }
   }
@@ -178,4 +227,34 @@ String _staff(dynamic list) {
     for (final i in list)
       if (i is Map && _str(i['Name']).isNotEmpty) _str(i['Name']).split(', ').reversed.join(' '),
   ].join(', ');
+}
+
+/// A free stretch between two classes on the same day.
+class FreeGap {
+  const FreeGap(this.start, this.end);
+
+  final DateTime start;
+  final DateTime end;
+
+  Duration get length => end.difference(start);
+}
+
+/// Free time between [classes] (one day's, in any order) of at least [min].
+/// Overlapping classes are merged; time before the first and after the last
+/// class isn't counted.
+List<FreeGap> freeGaps(List<ClassSession> classes, {Duration min = const Duration(minutes: 30)}) {
+  final real = classes.where((c) => !c.nonTeaching).toList()..sort((a, b) => a.start.compareTo(b.start));
+  final gaps = <FreeGap>[];
+  DateTime? busyUntil;
+  for (final c in real) {
+    if (busyUntil != null && c.start.difference(busyUntil) >= min) gaps.add(FreeGap(busyUntil, c.start));
+    if (busyUntil == null || c.end.isAfter(busyUntil)) busyUntil = c.end;
+  }
+  return gaps;
+}
+
+String durationLabel(Duration d) {
+  final h = d.inHours, m = d.inMinutes % 60;
+  if (h == 0) return '$m min';
+  return m == 0 ? '${h}h' : '${h}h ${m}m';
 }

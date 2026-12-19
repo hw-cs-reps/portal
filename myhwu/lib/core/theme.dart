@@ -46,3 +46,8 @@ ThemeData buildTheme(Brightness brightness) {
     ),
   );
 }
+
+/// For a filled or outlined button inside a Row, dialog or list tile.
+/// The theme makes them full-width (good in a column), which a Row can't
+/// lay out.
+final compactButton = ButtonStyle(minimumSize: WidgetStateProperty.all(const Size(64, 40)));
