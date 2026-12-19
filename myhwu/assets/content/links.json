@@ -1,0 +1,74 @@
+{
+  "version": 1,
+  "groups": [
+    {
+      "id": "study",
+      "title": "Study",
+      "links": [
+        {"title": "Official portal", "url": "https://portal.hw.ac.uk/", "note": "portal.hw.ac.uk"},
+        {"title": "Student Self Service", "url": "https://banner.hw.ac.uk/ssomanager/c/SSB", "note": "Records, results, registration"},
+        {"title": "Teaching timetables", "url": "https://timetableexplorer.hw.ac.uk/", "note": "Timetable Explorer"},
+        {"title": "Canvas", "url": "https://canvas.hw.ac.uk", "note": "Courses and coursework"},
+        {"title": "Library Discovery", "url": "https://discovery.hw.ac.uk/", "note": "Search books and articles"}
+      ]
+    },
+    {
+      "id": "exams",
+      "title": "Exams",
+      "links": [
+        {"title": "Exam timetables & guides", "url": "https://www.hw.ac.uk/uk/students/studies/examinations.htm"},
+        {"title": "Assessment results", "url": "https://www.hw.ac.uk/uk/students/studies/examinations/results.htm"},
+        {"title": "Reassessment registration & timetable", "url": "https://www.hw.ac.uk/uk/students/studies/examinations/re-assessment.htm"}
+      ]
+    },
+    {
+      "id": "it",
+      "title": "IT",
+      "links": [
+        {"title": "Password reset", "url": "https://idm.hw.ac.uk/sfpr/", "note": "idm.hw.ac.uk/sfpr"},
+        {"title": "IT helpdesk tickets", "url": "https://hwu.topdesk.net/tas/public", "note": "TOPdesk self service"},
+        {"title": "Set up MFA", "url": "https://aka.ms/mfasetup", "note": "Use the Mobile app method"},
+        {"title": "About MFA", "url": "https://www.hw.ac.uk/uk/services/is/it-essentials/multi-factor-authentication.htm"},
+        {"title": "eduroam Wi-Fi", "url": "https://www.hw.ac.uk/uk/services/is/it-essentials/wifi.htm"},
+        {"title": "KeyServer (remote desktop)", "url": "https://keyserver.hw.ac.uk/"},
+        {"title": "Microsoft 365 on the web", "url": "https://portal.office.com/"}
+      ]
+    },
+    {
+      "id": "money",
+      "title": "Money & printing",
+      "links": [
+        {"title": "Online payments", "url": "https://my.hw.ac.uk/payments/faces/Start.jsp"},
+        {"title": "Print quota top-up", "url": "https://heriotwatt.pcountereasypay.com/"},
+        {"title": "Wi-Fi printing", "url": "https://wifiprinting.hw.ac.uk:9443/"}
+      ]
+    },
+    {
+      "id": "campus",
+      "title": "Campus",
+      "links": [
+        {"title": "Resource Booker (Edinburgh)", "url": "https://resourcebookeruk.hw.ac.uk/", "campus": "edinburgh"},
+        {"title": "Resource Booker (Dubai)", "url": "https://resourcebookerdu.hw.ac.uk/", "campus": "dubai"},
+        {"title": "Heriot-Watt University", "url": "https://hw.ac.uk"},
+        {"title": "Student Union", "url": "https://www.hwunion.com/"}
+      ]
+    },
+    {
+      "id": "macs",
+      "title": "MACS",
+      "links": [
+        {"title": "MACS students homepage", "url": "https://www.macs.hw.ac.uk/students/"},
+        {"title": "MACS project system", "url": "https://projects.hw.ac.uk/"},
+        {"title": "Past exam papers", "url": "https://www.macs.hw.ac.uk/cs/localinfo/pastpapers/index.htm"},
+        {"title": "Student server info", "url": "https://www2.macs.hw.ac.uk/"},
+        {"title": "Student web server notes", "url": "https://www2.macs.hw.ac.uk/doc/WebServer.html"},
+        {"title": "Student MySQL notes", "url": "https://www2.macs.hw.ac.uk/doc/MySQL.html"},
+        {"title": "phpMyAdmin", "url": "https://www.macs.hw.ac.uk/phpMyAdmin/"},
+        {"title": "MACS IT FAQ", "url": "https://www.macs.hw.ac.uk/cs/faq.html"},
+        {"title": "MACS print quota", "url": "https://www.macs.hw.ac.uk/cs/localinfo/facil/print_quota_web.htm"},
+        {"title": "Email lists & aliases", "url": "https://www.macs.hw.ac.uk/cs/localinfo/facil/aliases.htm"},
+        {"title": "CentOS 7 virtual machine", "url": "https://www.macs.hw.ac.uk/VM/"}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "gateway": {"host": "sshgw.hw.ac.uk", "port": 44788},
+  "jumpTarget": "ssh.macs.hw.ac.uk",
+  "hosts": [
+    {"name": "jove", "internalOnly": false},
+    {"name": "osiris", "internalOnly": false},
+    {"name": "amaterasu", "internalOnly": false},
+    {"name": "linux01", "internalOnly": false},
+    {"name": "anubis (www2)", "internalOnly": true},
+    {"name": "baldur", "internalOnly": true},
+    {"name": "thor", "internalOnly": true},
+    {"name": "sif", "internalOnly": true}
+  ],
+  "notes": "You need MFA turned on, with the authentication method set to Mobile app."
+}

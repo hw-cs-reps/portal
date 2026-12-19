@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "_comment": "semesters: fill in each campus's teaching start dates (YYYY-MM-DD) to switch on the week counter on Home.",
+  "campuses": [
+    {"id": "edinburgh", "name": "Edinburgh", "semesters": []},
+    {"id": "dubai", "name": "Dubai", "semesters": []},
+    {"id": "malaysia", "name": "Malaysia", "semesters": []},
+    {"id": "orkney", "name": "Orkney", "semesters": []},
+    {"id": "borders", "name": "Scottish Borders", "semesters": []},
+    {"id": "online", "name": "Online", "semesters": []}
+  ]
+}

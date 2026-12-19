@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "_comment": "Departments and helpdesks only, never individual people.",
+  "contacts": [
+    {"name": "Advice Hub", "email": "advice.hub@hw.ac.uk"},
+    {"name": "Student Centre", "email": "StudentCentre@hw.ac.uk"},
+    {"name": "Disability service", "email": "Disability@hw.ac.uk"},
+    {"name": "Student Wellbeing", "email": "StudentWellbeing@hw.ac.uk"},
+    {"name": "Info Services helpdesk", "email": "ISHelp@hw.ac.uk"},
+    {"name": "IT Helpdesk", "email": "ITHelp@hw.ac.uk"},
+    {"name": "Halls", "email": "Halls@hw.ac.uk"},
+    {"name": "Residence Life", "email": "ResLife@hw.ac.uk"},
+    {"name": "Off-campus services", "email": "OffCampus@hw.ac.uk"},
+    {"name": "MACS Help", "email": "help@macs.hw.ac.uk"}
+  ]
+}
